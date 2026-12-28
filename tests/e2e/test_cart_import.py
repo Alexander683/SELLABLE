@@ -126,3 +126,57 @@ def test_csv_errors_name_the_row_of_the_file():
         put("#file", header + "\n\nTEA,Assam,drinks,11050,3\nTEA,Assam,drinks,11050,3")
         pw.expect(page.locator("body")).to_contain_text("invalid SKU at row 5.")
         browser.close()
+
+
+def test_order_review_explains_each_row_mistake():
+    with pw.sync_playwright() as playwright:
+        browser = playwright.chromium.launch(channel=os.getenv("PLAYWRIGHT_CHANNEL"))
+        page = browser.new_page()
+        page.set_default_timeout(4500)
+        page.route("**/*", lambda route: route.abort())
+        page.set_content(landing("localhost:8765", True))
+        page.locator('nav a[href="#studio"]').click()
+        page.locator(".actions .primary").click()
+
+        def put(selector, body):
+            page.locator(selector).set_input_files({
+                "name": "rows.csv", "mimeType": "text/csv", "buffer": body.encode()
+            })
+
+        catalog_lines = ["sku,name,category,price_paise,stock"] + [
+            f"SKU-{i:02d},Item {i},office,1000,10" for i in range(1, 22)
+        ]
+        put("#file", "\n".join(catalog_lines) + "\n")
+
+        long_html_sku = "<img src=x onerror=alert(1)>" + "X" * 40
+        order_lines = [
+            "order_id,sku,qty",
+            "OK1,SKU-01,2",
+            "BAD_UNKNOWN,ZZ-9,1",
+            "BAD_REPEAT,SKU-01,1",
+            "BAD_REPEAT,SKU-01,2",
+            "BAD_NO_QTY,SKU-01,",
+            "BAD_QTY,SKU-01,02",
+            "BAD_EXTRA,SKU-01,1,bonus",
+            f"BAD_HTML,{long_html_sku},1",
+        ] + [f"BAD_MANY,SKU-{i:02d},1" for i in range(1, 22)]
+        put("#ordersFile", "\n".join(order_lines) + "\n")
+
+        pw.expect(page.locator("#batchCount")).to_contain_text("1 ready for review")
+        pw.expect(page.locator("#batchCount")).to_contain_text("7 invalid")
+
+        def row_text(order_id):
+            return page.locator(".orderRow", has=page.locator("strong", has_text=order_id))
+
+        pw.expect(row_text("OK1")).to_contain_text("Review")
+        pw.expect(row_text("BAD_UNKNOWN")).to_contain_text("Row 3: SKU ZZ-9 is not in the catalog.")
+        pw.expect(row_text("BAD_REPEAT")).to_contain_text("Row 5: SKU SKU-01 is repeated in this order.")
+        pw.expect(row_text("BAD_NO_QTY")).to_contain_text("Row 6: missing quantity.")
+        pw.expect(row_text("BAD_QTY")).to_contain_text("Row 7: quantity 02 must be a whole number from 1 to 50.")
+        pw.expect(row_text("BAD_EXTRA")).to_contain_text("Row 8: unexpected extra column.")
+        pw.expect(row_text("BAD_MANY")).to_contain_text("Row 30: order exceeds 20 items.")
+
+        html_row = row_text("BAD_HTML")
+        pw.expect(html_row).to_contain_text("Row 9: SKU <IMG SRC=X ONERROR=ALERT(1)>XXXXXXXXXXXX… is not in the catalog.")
+        pw.expect(page.locator("#reviewRows img")).to_have_count(0)
+        browser.close()

@@ -154,6 +154,7 @@
     if(header?.length!==3||header.join(',')!=='order_id,sku,qty'||!rows.length)
       throw Error('Use order_id,sku,qty and at least one order line.');
     if(catalog.size===0)throw Error('Open a catalog first.');
+    const clip=v=>{const s=String(v??'').replace(/\s+/g,' ').trim();return s.length>40?s.slice(0,40)+'…':s};
     const byId=new Map();
     rows.forEach(row=>{
       const [id,sku,qty,...extra]=row;
@@ -162,10 +163,16 @@
       if(!byId.has(id))byId.set(id,{id,basket:new Map()});
       const group=byId.get(id);
       const key=sku?.toUpperCase();
-      if(extra.length||!qty||!catalog.has(key)||!/^([1-9]|[1-4][0-9]|50)$/.test(qty)
-          ||group.basket.has(key)||group.basket.size>=20){
-        group.error='Check row '+row.line+' for an unknown or repeated SKU, extra column, quantity (1–50) or more than 20 items.';
-      }else group.basket.set(key,Number(qty));
+      let error='';
+      if(extra.length)error='Row '+row.line+': unexpected extra column.';
+      else if(!key)error='Row '+row.line+': missing SKU.';
+      else if(!catalog.has(key))error='Row '+row.line+': SKU '+clip(key)+' is not in the catalog.';
+      else if(!qty)error='Row '+row.line+': missing quantity.';
+      else if(!/^([1-9]|[1-4][0-9]|50)$/.test(qty))error='Row '+row.line+': quantity '+clip(qty)+' must be a whole number from 1 to 50.';
+      else if(group.basket.has(key))error='Row '+row.line+': SKU '+clip(key)+' is repeated in this order.';
+      else if(group.basket.size>=20)error='Row '+row.line+': order exceeds 20 items.';
+      if(error)group.error||=error;
+      else group.basket.set(key,Number(qty));
     });
     return [...byId.values()];
   }
