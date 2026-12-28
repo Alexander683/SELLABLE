@@ -408,6 +408,7 @@ def tool_propose_purchase(mission_id: str, items: list[dict[str, Any]],
     store.audit_entries()  # Refuse before changing local state.
     if not isinstance(mission_id, str):
         return _reject_basket(mission_id, "mission_id must be text.")
+    mission_id = mission_id.strip()
     if not isinstance(justification, str) or len(justification) > 500:
         return _reject_basket(
             mission_id, "justification must be text of at most 500 characters."
@@ -509,6 +510,8 @@ def tool_propose_purchase(mission_id: str, items: list[dict[str, Any]],
 
 def tool_place_order(approval_id: str) -> dict[str, Any]:
     store.audit_entries()  # Refuse before changing local state.
+    if isinstance(approval_id, str):
+        approval_id = approval_id.strip()
     approvals = store.approvals()
     a = approvals.get(approval_id)
     now = int(time.time())
@@ -556,6 +559,8 @@ def tool_place_order(approval_id: str) -> dict[str, Any]:
 
 
 def tool_get_order(order_id: str) -> dict[str, Any]:
+    if isinstance(order_id, str):
+        order_id = order_id.strip()
     return store.orders().get(order_id) or {"error": f"unknown order {order_id}"}
 
 
