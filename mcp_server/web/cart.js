@@ -150,8 +150,9 @@
     $('#reviewRows').replaceChildren();
   }
   function parseOrders(text){
-    const [header,...rows]=records(text);
-    if(header?.length!==3||header.join(',')!=='order_id,sku,qty'||!rows.length)
+    const [header,...rows]=records(text).filter(row=>row.some(Boolean));
+    const names=header?.slice(0,3).map(cell=>cell.toLowerCase());
+    if(names?.join(',')!=='order_id,sku,qty'||header.slice(3).some(Boolean)||!rows.length)
       throw Error('Use order_id,sku,qty and at least one order line.');
     if(catalog.size===0)throw Error('Open a catalog first.');
     const clip=v=>{const s=String(v??'').replace(/\s+/g,' ').trim();return s.length>40?s.slice(0,40)+'…':s};
@@ -164,7 +165,7 @@
       const group=byId.get(id);
       const key=sku?.toUpperCase();
       let error='';
-      if(extra.length)error='Row '+row.line+': unexpected extra column.';
+      if(extra.some(Boolean))error='Row '+row.line+': unexpected extra column.';
       else if(!key)error='Row '+row.line+': missing SKU.';
       else if(!catalog.has(key))error='Row '+row.line+': SKU '+clip(key)+' is not in the catalog.';
       else if(!qty)error='Row '+row.line+': missing quantity.';
