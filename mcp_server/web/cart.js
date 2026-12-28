@@ -150,8 +150,9 @@
     $('#reviewRows').replaceChildren();
   }
   function parseOrders(text){
-    const [header,...rows]=records(text);
-    if(header?.length!==3||header.join(',')!=='order_id,sku,qty'||!rows.length)
+    const [header,...rows]=records(text).filter(row=>row.some(Boolean));
+    const names=header?.slice(0,3).map(cell=>cell.toLowerCase());
+    if(names?.join(',')!=='order_id,sku,qty'||header.slice(3).some(Boolean)||!rows.length)
       throw Error('Use order_id,sku,qty and at least one order line.');
     if(catalog.size===0)throw Error('Open a catalog first.');
     const byId=new Map();
@@ -162,7 +163,7 @@
       if(!byId.has(id))byId.set(id,{id,basket:new Map()});
       const group=byId.get(id);
       const key=sku?.toUpperCase();
-      if(extra.length||!qty||!catalog.has(key)||!/^([1-9]|[1-4][0-9]|50)$/.test(qty)
+      if(extra.some(Boolean)||!qty||!catalog.has(key)||!/^([1-9]|[1-4][0-9]|50)$/.test(qty)
           ||group.basket.has(key)||group.basket.size>=20){
         group.error='Check row '+row.line+' for an unknown or repeated SKU, extra column, quantity (1–50) or more than 20 items.';
       }else group.basket.set(key,Number(qty));

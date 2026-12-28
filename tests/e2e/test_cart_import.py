@@ -126,3 +126,56 @@ def test_csv_errors_name_the_row_of_the_file():
         put("#file", header + "\n\nTEA,Assam,drinks,11050,3\nTEA,Assam,drinks,11050,3")
         pw.expect(page.locator("body")).to_contain_text("invalid SKU at row 5.")
         browser.close()
+
+
+def test_order_review_accepts_spreadsheet_csv_variants(tmp_path):
+    with pw.sync_playwright() as playwright:
+        browser = playwright.chromium.launch(channel=os.getenv("PLAYWRIGHT_CHANNEL"))
+        page = browser.new_page()
+        page.set_default_timeout(4500)
+        page.route("**/*", lambda route: route.abort())
+        page.set_content(landing("localhost:8765", True))
+        page.locator('nav a[href="#studio"]').click()
+        page.locator(".actions .primary").click()
+
+        def put_orders(body):
+            page.locator("#ordersFile").set_input_files({
+                "name": "orders.csv", "mimeType": "text/csv", "buffer": body.encode()
+            })
+
+        def export_draft(name):
+            with page.expect_download() as saved:
+                page.locator("#saveDraft").click()
+            out = tmp_path / name
+            saved.value.save_as(out)
+            return out.read_text(encoding="utf-8")
+
+        plain = "order_id,sku,qty\nA101,PAD-21,2\nA102,INK-11,1\n"
+        put_orders(plain)
+        expected_draft = export_draft("plain.csv")
+
+        variants = [
+            ("empty_rows.csv", "order_id,sku,qty\nA101,PAD-21,2\nA102,INK-11,1\n,,\n,,\n"),
+            ("empty_cols.csv", "order_id,sku,qty,,\nA101,PAD-21,2,,\nA102,INK-11,1,,\n"),
+            ("capitals.csv", "Order_ID,SKU,Qty\nA101,PAD-21,2\nA102,INK-11,1\n"),
+        ]
+        errors = page.locator("#orderError")
+        for filename, body in variants:
+            put_orders(body)
+            pw.expect(errors).to_have_text("")
+            assert export_draft(filename) == expected_draft
+
+        put_orders("order_id,sku,qty\n,,\n,PAD-21,2\n")
+        pw.expect(errors).to_contain_text("Use a plain order ID at row 3.")
+
+        put_orders("order_id,sku,qty,,\nA101,PAD-21,2,,note\n")
+        pw.expect(page.locator("#batchCount")).to_contain_text("1 invalid")
+
+        for bad_header in [
+            "order_id,sku\nA101,PAD-21\n",
+            "order_id,sku,qty,note\nA101,PAD-21,2,x\n",
+        ]:
+            put_orders(bad_header)
+            pw.expect(errors).to_contain_text("Use order_id,sku,qty and at least one order line.")
+
+        browser.close()
