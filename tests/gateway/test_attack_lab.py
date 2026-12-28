@@ -1,7 +1,7 @@
 """
 tests/gateway/test_attack_lab.py
 
-Proves all 8 adversarial scenarios are blocked with 0 Razorpay calls.
+Proves all 9 adversarial scenarios are blocked with 0 Razorpay calls.
 This is the central security invariant test for SELLABLE.
 """
 import pytest
@@ -49,7 +49,7 @@ def test_attack_is_blocked(scenario_id):
 
 
 def test_all_8_attacks_blocked():
-    """run_all must show 8/8 scenarios blocked."""
+    """run_all must show 9/9 scenarios blocked."""
     from apps.api.attack import attack_run_all
     result = attack_run_all()
     assert result["scenarios_blocked"] == result["scenarios_total"], (
