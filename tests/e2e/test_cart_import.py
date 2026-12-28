@@ -200,6 +200,7 @@ def test_order_review_explains_each_row_mistake():
             f"SKU-{i:02d},Item {i},office,1000,10" for i in range(1, 22)
         ]
         put("#file", "\n".join(catalog_lines) + "\n")
+        pw.expect(page.locator("#source")).to_contain_text("21 SKUs")
 
         long_html_sku = "<img src=x onerror=alert(1)>" + "X" * 40
         order_lines = [
